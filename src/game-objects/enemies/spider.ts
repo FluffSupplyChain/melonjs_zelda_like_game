@@ -59,6 +59,7 @@ export class Spider extends CharacterGameObject {
       speed: ENEMY_SPIDER_SPEED,
       // driven by the simple ai below rather than by a keyboard
       inputComponent: new InputComponent(),
+      isInvulnerable: false,
     });
 
     // add shared components

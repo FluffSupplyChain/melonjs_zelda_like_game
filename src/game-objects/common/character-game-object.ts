@@ -11,6 +11,7 @@ import {
   AnimationComponent,
   type AnimationConfig,
 } from "../../components/game-object/animation-component";
+import { InvulnerableComponent } from "../../components/game-object/invulnerable-component";
 
 export type CharacterConfig = {
   position: Position;
@@ -21,6 +22,9 @@ export type CharacterConfig = {
   speed: number;
   id?: string;
   isPlayer: boolean;
+  isInvulnerable?: boolean;
+  // in milliseconds
+  invulnerableAfterHitAnimationDuration?: number;
 };
 
 export abstract class CharacterGameObject extends Sprite {
@@ -28,13 +32,28 @@ export abstract class CharacterGameObject extends Sprite {
   protected _speedComponent: SpeedComponent;
   protected _directionComponent: DirectionComponent;
   protected _animationComponent: AnimationComponent;
+  protected _invulnerableComponent: InvulnerableComponent;
   protected _stateMachine: StateMachine;
   protected _isPlayer: boolean;
   // keep the character inside the viewport (no built-in equivalent in melonJS)
   #collideWorldBounds = false;
+  // share of the velocity kept, reversed, when hitting the world bounds (0 stops, 1 fully rebounds)
+  #bounce = 0;
+  // velocity requested before the physics body exists, applied once the character is in the world
+  #pendingVelocity: Position | undefined;
 
   constructor(config: CharacterConfig) {
-    const { position, assetKey, speed, animationConfig, inputComponent, id, isPlayer } = config;
+    const {
+      position,
+      assetKey,
+      speed,
+      animationConfig,
+      inputComponent,
+      id,
+      isPlayer,
+      isInvulnerable,
+      invulnerableAfterHitAnimationDuration,
+    } = config;
     const { x, y } = position;
     // every frame of the atlas, plus one animation per Aseprite tag
     super(x, y, getTextureAtlas(assetKey).getAnimationSettings());
@@ -55,6 +74,11 @@ export abstract class CharacterGameObject extends Sprite {
     this._speedComponent = new SpeedComponent(this, speed);
     this._directionComponent = new DirectionComponent(this);
     this._animationComponent = new AnimationComponent(this, animationConfig);
+    this._invulnerableComponent = new InvulnerableComponent(
+      this,
+      isInvulnerable || false,
+      invulnerableAfterHitAnimationDuration,
+    );
 
     // add state machine
     this._stateMachine = new StateMachine(id);
@@ -88,6 +112,33 @@ export abstract class CharacterGameObject extends Sprite {
     return this._animationComponent;
   }
 
+  // sets the body velocity, in pixels per second
+  public setVelocity(x: number, y: number): this {
+    // the body is only built once the character is added to the world
+    if (!isPhysicsBody(this.body)) {
+      this.#pendingVelocity = { x, y };
+      return this;
+    }
+    // the built-in physics counts velocity in pixels per step (60 steps a second)
+    this.body.setVelocity(x / 60, y / 60);
+    return this;
+  }
+
+  // how much of the velocity is kept, reversed, when hitting the world bounds
+  public setBounce(value: number): this {
+    this.#bounce = value;
+    return this;
+  }
+
+  // called when the character is added to the world, right after its physics body is built
+  override onActivateEvent(...args: unknown[]): void {
+    super.onActivateEvent(...args);
+    if (this.#pendingVelocity !== undefined) {
+      this.setVelocity(this.#pendingVelocity.x, this.#pendingVelocity.y);
+      this.#pendingVelocity = undefined;
+    }
+  }
+
   public setCollideWorldBounds(value: boolean): this {
     this.#collideWorldBounds = value;
     return this;
@@ -105,8 +156,9 @@ export abstract class CharacterGameObject extends Sprite {
     return super.update(dt);
   }
 
-  // pushes the (unrotated) sprite frame back inside the viewport and stops the velocity
-  // on the blocked axis, like an arcade body hitting the world bounds
+  // pushes the (unrotated, unscaled) sprite frame back inside the viewport and reverses the
+  // velocity on the blocked axis, scaled by the bounce (0 stops it), like an arcade body
+  // hitting the world bounds
   #keepInsideWorldBounds(): void {
     const { width: worldWidth, height: worldHeight } = this.parentApp.viewport;
     const minX = this.width * this.anchorPoint.x;
@@ -126,7 +178,10 @@ export abstract class CharacterGameObject extends Sprite {
     this.pos.y = y;
     if (isPhysicsBody(this.body)) {
       const velocity = this.body.getVelocity();
-      this.body.setVelocity(isBlockedX ? 0 : velocity.x, isBlockedY ? 0 : velocity.y);
+      this.body.setVelocity(
+        isBlockedX ? -velocity.x * this.#bounce : velocity.x,
+        isBlockedY ? -velocity.y * this.#bounce : velocity.y,
+      );
     }
   }
 }
