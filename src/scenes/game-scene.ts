@@ -4,6 +4,7 @@ import { Player } from "../game-objects/player/player";
 import { KeyboardComponent } from "../components/input/keyboard-component";
 import { Spider } from "../game-objects/enemies/spider";
 import { Wisp } from "../game-objects/enemies/wisp";
+import { DIRECTION } from "../common/common";
 
 export class GameScene extends Stage {
   #controls!: KeyboardComponent;
@@ -39,13 +40,26 @@ export class GameScene extends Stage {
     this.#spider = new Spider({
       position: { x: center.x, y: center.y + 50 },
     });
-    this.#spider.setCollideWorldBounds(true);
     app.world.addChild(this.#spider, 2);
 
     this.#wisp = new Wisp({
       position: { x: center.x, y: center.y - 50 },
     });
-    this.#wisp.setCollideWorldBounds(true);
     app.world.addChild(this.#wisp, 2);
+
+    this.#registerColliders();
+  }
+
+  #registerColliders(): void {
+    // register collisions between enemies and current "room"
+    this.#spider.setCollideWorldBounds(true);
+    this.#wisp.setCollideWorldBounds(true);
+
+    // register collisions between player and enemies: enemies only touch the player,
+    // so anything the player overlaps is an enemy
+    this.#player.setOverlapCallback((enemy) => {
+      this.#player.hit(DIRECTION.DOWN);
+      enemy.hit(this.#player.direction);
+    });
   }
 }

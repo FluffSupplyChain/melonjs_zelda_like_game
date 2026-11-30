@@ -1,4 +1,4 @@
-import { collision, Rect, Sprite } from "melonjs";
+import { collision, Rect, type Renderable, Sprite } from "melonjs";
 import type { Direction, Position } from "../../common/types";
 import { isPhysicsBody } from "../../common/utils";
 import { getTextureAtlas } from "../../common/textures";
@@ -12,6 +12,7 @@ import {
   type AnimationConfig,
 } from "../../components/game-object/animation-component";
 import { InvulnerableComponent } from "../../components/game-object/invulnerable-component";
+import { CHARACTER_STATES } from "../../components/state-machine/states/character/character-states";
 
 export type CharacterConfig = {
   position: Position;
@@ -41,6 +42,10 @@ export abstract class CharacterGameObject extends Sprite {
   #bounce = 0;
   // velocity requested before the physics body exists, applied once the character is in the world
   #pendingVelocity: Position | undefined;
+  // called every frame this character overlaps another character
+  #overlapCallback: ((other: CharacterGameObject) => void) | undefined;
+  // shapes of the physics body (read when the body is built), the whole frame by default
+  readonly #bodyShapes: Rect[];
 
   constructor(config: CharacterConfig) {
     const {
@@ -57,16 +62,16 @@ export abstract class CharacterGameObject extends Sprite {
     const { x, y } = position;
     // every frame of the atlas, plus one animation per Aseprite tag
     super(x, y, getTextureAtlas(assetKey).getAnimationSettings());
+    this.#bodyShapes = [new Rect(0, 0, this.width, this.height)];
 
     // physics body covering the sprite frame; built when the character is added to the world.
-    // characters pass through each other for now: no collision between them is set up yet
+    // the player and the enemies detect each other (see onCollision), enemies ignore each other
+    const collisionType = isPlayer ? collision.types.PLAYER_OBJECT : collision.types.ENEMY_OBJECT;
     this.bodyDef = {
       type: "dynamic",
-      shapes: [new Rect(0, 0, this.width, this.height)],
-      collisionType: isPlayer ? collision.types.PLAYER_OBJECT : collision.types.ENEMY_OBJECT,
-      collisionMask:
-        collision.types.ALL_OBJECT &
-        ~(collision.types.PLAYER_OBJECT | collision.types.ENEMY_OBJECT),
+      shapes: this.#bodyShapes,
+      collisionType,
+      collisionMask: collision.types.ALL_OBJECT & ~collisionType,
     };
 
     // add components
@@ -110,6 +115,43 @@ export abstract class CharacterGameObject extends Sprite {
 
   get animationComponent(): AnimationComponent {
     return this._animationComponent;
+  }
+
+  get invulnerableComponent(): InvulnerableComponent {
+    return this._invulnerableComponent;
+  }
+
+  public hit(direction: Direction): void {
+    // check if character is invulnerable, if not update state to be hurt
+    if (this._invulnerableComponent.invulnerable) {
+      return;
+    }
+
+    this._stateMachine.setState(CHARACTER_STATES.HURT_STATE, direction);
+  }
+
+  // sets what happens while this character overlaps another one
+  public setOverlapCallback(callback: (other: CharacterGameObject) => void): this {
+    this.#overlapCallback = callback;
+    return this;
+  }
+
+  // legacy collision callback, called by the built-in physics while this body overlaps another
+  // (twice a frame for two moving bodies). Characters only overlap: returning false skips the
+  // push-out, so they pass through each other. Anything else still blocks them
+  override onCollision(_response: unknown, other: Renderable): boolean {
+    if (!(other instanceof CharacterGameObject)) {
+      return true;
+    }
+    this.#overlapCallback?.(other);
+    return false;
+  }
+
+  // resizes the physics body to a box of the given size, offset from the top-left of the sprite
+  // frame. Takes effect when the body is built, so call it before adding the character to the world
+  public setBodySize(width: number, height: number, offsetX: number, offsetY: number): this {
+    this.#bodyShapes[0] = new Rect(offsetX, offsetY, width, height);
+    return this;
   }
 
   // sets the body velocity, in pixels per second
