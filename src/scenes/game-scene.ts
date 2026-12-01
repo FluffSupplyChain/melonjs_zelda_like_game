@@ -5,6 +5,7 @@ import { KeyboardComponent } from "../components/input/keyboard-component";
 import { Spider } from "../game-objects/enemies/spider";
 import { Wisp } from "../game-objects/enemies/wisp";
 import { DIRECTION } from "../common/common";
+import { PLAYER_START_MAX_HEALTH } from "../common/config";
 
 export class GameScene extends Stage {
   #controls!: KeyboardComponent;
@@ -32,6 +33,8 @@ export class GameScene extends Stage {
     this.#player = new Player({
       position: center,
       controls: this.#controls,
+      maxLife: PLAYER_START_MAX_HEALTH,
+      currentLife: PLAYER_START_MAX_HEALTH,
     });
     // adding it to the world also creates its physics body
     app.world.addChild(this.#player, 2);
@@ -58,8 +61,8 @@ export class GameScene extends Stage {
     // register collisions between player and enemies: enemies only touch the player,
     // so anything the player overlaps is an enemy
     this.#player.setOverlapCallback((enemy) => {
-      this.#player.hit(DIRECTION.DOWN);
-      enemy.hit(this.#player.direction);
+      this.#player.hit(DIRECTION.DOWN, 1);
+      enemy.hit(this.#player.direction, 1);
     });
   }
 }

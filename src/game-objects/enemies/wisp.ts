@@ -3,6 +3,7 @@ import type { Position } from "../../common/types";
 import { InputComponent } from "../../components/input/input-component";
 import { CHARACTER_STATES } from "../../components/state-machine/states/character/character-states";
 import {
+  ENEMY_WISP_MAX_HEALTH,
   ENEMY_WISP_PULSE_ANIMATION_DURATION,
   ENEMY_WISP_PULSE_ANIMATION_SCALE_X,
   ENEMY_WISP_PULSE_ANIMATION_SCALE_Y,
@@ -51,6 +52,7 @@ export class Wisp extends CharacterGameObject {
       // the wisp never reads its input: it just bounces around
       inputComponent: new InputComponent(),
       isInvulnerable: true,
+      maxLife: ENEMY_WISP_MAX_HEALTH,
     });
 
     // add state machine

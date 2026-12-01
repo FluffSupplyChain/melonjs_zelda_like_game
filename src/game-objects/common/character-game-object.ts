@@ -1,7 +1,7 @@
-import { collision, Rect, type Renderable, Sprite } from "melonjs";
+import { collision, Rect, type Renderable, type Renderer, Sprite } from "melonjs";
 import type { Direction, Position } from "../../common/types";
 import { isPhysicsBody } from "../../common/utils";
-import { getTextureAtlas } from "../../common/textures";
+import { getSpriteSettings } from "../../common/textures";
 import type { InputComponent } from "../../components/input/input-component";
 import { ControlsComponent } from "../../components/game-object/controls-component";
 import { StateMachine } from "../../components/state-machine/state-machine";
@@ -13,6 +13,7 @@ import {
 } from "../../components/game-object/animation-component";
 import { InvulnerableComponent } from "../../components/game-object/invulnerable-component";
 import { CHARACTER_STATES } from "../../components/state-machine/states/character/character-states";
+import { LifeComponent } from "../../components/game-object/life-component";
 
 export type CharacterConfig = {
   position: Position;
@@ -26,6 +27,8 @@ export type CharacterConfig = {
   isInvulnerable?: boolean;
   // in milliseconds
   invulnerableAfterHitAnimationDuration?: number;
+  maxLife: number;
+  currentLife?: number;
 };
 
 export abstract class CharacterGameObject extends Sprite {
@@ -34,8 +37,16 @@ export abstract class CharacterGameObject extends Sprite {
   protected _directionComponent: DirectionComponent;
   protected _animationComponent: AnimationComponent;
   protected _invulnerableComponent: InvulnerableComponent;
+  protected _lifeComponent: LifeComponent;
   protected _stateMachine: StateMachine;
   protected _isPlayer: boolean;
+  protected _isDefeated: boolean;
+  // an inactive character is no longer updated (no state machine, no animation)
+  #isActive = true;
+  // a hidden character is not drawn
+  #isVisible = true;
+  // the body's own collision mask, restored when the body is enabled again
+  readonly #collisionMask: number;
   // keep the character inside the viewport (no built-in equivalent in melonJS)
   #collideWorldBounds = false;
   // share of the velocity kept, reversed, when hitting the world bounds (0 stops, 1 fully rebounds)
@@ -58,20 +69,23 @@ export abstract class CharacterGameObject extends Sprite {
       isPlayer,
       isInvulnerable,
       invulnerableAfterHitAnimationDuration,
+      maxLife,
+      currentLife,
     } = config;
     const { x, y } = position;
-    // every frame of the atlas, plus one animation per Aseprite tag
-    super(x, y, getTextureAtlas(assetKey).getAnimationSettings());
+    // every frame of the atlas, plus one animation per Aseprite tag (and per extra spritesheet)
+    super(x, y, getSpriteSettings(assetKey));
     this.#bodyShapes = [new Rect(0, 0, this.width, this.height)];
 
     // physics body covering the sprite frame; built when the character is added to the world.
     // the player and the enemies detect each other (see onCollision), enemies ignore each other
     const collisionType = isPlayer ? collision.types.PLAYER_OBJECT : collision.types.ENEMY_OBJECT;
+    this.#collisionMask = collision.types.ALL_OBJECT & ~collisionType;
     this.bodyDef = {
       type: "dynamic",
       shapes: this.#bodyShapes,
       collisionType,
-      collisionMask: collision.types.ALL_OBJECT & ~collisionType,
+      collisionMask: this.#collisionMask,
     };
 
     // add components
@@ -84,12 +98,18 @@ export abstract class CharacterGameObject extends Sprite {
       isInvulnerable || false,
       invulnerableAfterHitAnimationDuration,
     );
+    this._lifeComponent = new LifeComponent(this, maxLife, currentLife);
 
     // add state machine
     this._stateMachine = new StateMachine(id);
 
     // general config
     this._isPlayer = isPlayer;
+    this._isDefeated = false;
+  }
+
+  get isDefeated(): boolean {
+    return this._isDefeated;
   }
 
   get isEnemy(): boolean {
@@ -121,13 +141,67 @@ export abstract class CharacterGameObject extends Sprite {
     return this._invulnerableComponent;
   }
 
-  public hit(direction: Direction): void {
+  public hit(direction: Direction, damage: number): void {
+    if (this._isDefeated) {
+      return;
+    }
+
     // check if character is invulnerable, if not update state to be hurt
     if (this._invulnerableComponent.invulnerable) {
       return;
     }
 
+    // have character take damage and see if the character has died
+    this._lifeComponent.takeDamage(damage);
+    if (this._lifeComponent.life === 0) {
+      this._isDefeated = true;
+      this._stateMachine.setState(CHARACTER_STATES.DEATH_STATE, direction);
+      return;
+    }
+
     this._stateMachine.setState(CHARACTER_STATES.HURT_STATE, direction);
+  }
+
+  // stops the physics body from colliding with anything (it no longer triggers overlaps)
+  public disableBody(): void {
+    if (isPhysicsBody(this.body)) {
+      this.body.setCollisionMask(collision.types.NO_OBJECT);
+    }
+  }
+
+  public enableBody(): void {
+    if (isPhysicsBody(this.body)) {
+      this.body.setCollisionMask(this.#collisionMask);
+    }
+  }
+
+  public disableObject(): void {
+    // disable body on game object so we stop triggering the collision
+    this.disableBody();
+
+    // make not active and not visible until player re-enters room
+    this.#isActive = false;
+    if (!this._isPlayer) {
+      this.#isVisible = false;
+    }
+  }
+
+  public enableObject(): void {
+    if (this._isDefeated) {
+      return;
+    }
+
+    this.enableBody();
+    this.#isActive = true;
+    this.#isVisible = true;
+  }
+
+  // skips drawing a hidden character (the renderable stays in the world)
+  override draw(renderer: Renderer): void {
+    if (!this.#isVisible) {
+      return;
+    }
+    super.draw(renderer);
   }
 
   // sets what happens while this character overlaps another one
@@ -188,6 +262,10 @@ export abstract class CharacterGameObject extends Sprite {
 
   // called by the world every frame while the character is in it, right after the physics step
   override update(dt: number): boolean {
+    if (!this.#isActive) {
+      return false;
+    }
+
     this._stateMachine.update();
 
     if (this.#collideWorldBounds) {
