@@ -1,7 +1,7 @@
 import { collision, Rect, type Renderable, type Renderer, Sprite } from "melonjs";
 import type { Direction, Position } from "../../common/types";
 import { isPhysicsBody } from "../../common/utils";
-import { getSpriteSettings } from "../../common/textures";
+import { getTextureAtlas } from "../../common/textures";
 import type { InputComponent } from "../../components/input/input-component";
 import { ControlsComponent } from "../../components/game-object/controls-component";
 import { StateMachine } from "../../components/state-machine/state-machine";
@@ -73,8 +73,8 @@ export abstract class CharacterGameObject extends Sprite {
       currentLife,
     } = config;
     const { x, y } = position;
-    // every frame of the atlas, plus one animation per Aseprite tag (and per extra spritesheet)
-    super(x, y, getSpriteSettings(assetKey));
+    // every frame of the atlas, plus one animation per Aseprite tag
+    super(x, y, getTextureAtlas(assetKey).getAnimationSettings());
     this.#bodyShapes = [new Rect(0, 0, this.width, this.height)];
 
     // physics body covering the sprite frame; built when the character is added to the world.

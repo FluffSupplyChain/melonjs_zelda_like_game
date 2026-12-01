@@ -132,7 +132,6 @@ export const PLAYER_ANIMATION_KEYS = {
 export const SPIDER_ANIMATION_KEYS = {
   WALK: "spider_walk",
   HIT: "spider_hit",
-  DEATH: ASSET_KEYS.ENEMY_DEATH,
 } as const;
 
 export const DROW_ANIMATION_KEYS = {

@@ -19,6 +19,7 @@ import { DIRECTION } from "../../common/common";
 import { exhaustiveGuard } from "../../common/utils";
 import { HurtState } from "../../components/state-machine/states/character/hurt-state";
 import { DeathState } from "../../components/state-machine/states/character/death-state";
+import { EnemyDeathEffect } from "../effects/enemy-death-effect";
 
 export type SpiderConfig = {
   position: Position;
@@ -36,8 +37,8 @@ export class Spider extends CharacterGameObject {
 
   constructor(config: SpiderConfig) {
     // create animation config for component
-    // (the spider has a single walk animation for every direction, a single hit animation,
-    // and plays the shared enemy death animation)
+    // (the spider has a single walk animation for every direction and a single hit animation;
+    // it has no death animation of its own: dying spawns the shared enemy death effect)
     const animConfig = {
       key: SPIDER_ANIMATION_KEYS.WALK,
       repeat: -1,
@@ -45,11 +46,6 @@ export class Spider extends CharacterGameObject {
     } as const;
     const hurtAnimConfig = {
       key: SPIDER_ANIMATION_KEYS.HIT,
-      repeat: 0,
-      ignoreIfPlaying: true,
-    } as const;
-    const deathAnimConfig = {
-      key: SPIDER_ANIMATION_KEYS.DEATH,
       repeat: 0,
       ignoreIfPlaying: true,
     } as const;
@@ -66,10 +62,6 @@ export class Spider extends CharacterGameObject {
       HURT_LEFT: hurtAnimConfig,
       HURT_RIGHT: hurtAnimConfig,
       HURT_UP: hurtAnimConfig,
-      DIE_DOWN: deathAnimConfig,
-      DIE_UP: deathAnimConfig,
-      DIE_LEFT: deathAnimConfig,
-      DIE_RIGHT: deathAnimConfig,
     };
 
     spiderCount += 1;
@@ -95,7 +87,12 @@ export class Spider extends CharacterGameObject {
     this._stateMachine.addState(new IdleState(this));
     this._stateMachine.addState(new MoveState(this));
     this._stateMachine.addState(new HurtState(this, ENEMY_SPIDER_HURT_PUSH_BACK_SPEED));
-    this._stateMachine.addState(new DeathState(this));
+    this._stateMachine.addState(
+      new DeathState(this, () => {
+        // the death animation is an object of its own, played where the spider was
+        this.parentApp.world.addChild(new EnemyDeathEffect(this.pos), this.depth);
+      }),
+    );
     this._stateMachine.setState(CHARACTER_STATES.IDLE_STATE);
 
     // start simple ai movement pattern
