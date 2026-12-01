@@ -6,6 +6,7 @@ import { Spider } from "../game-objects/enemies/spider";
 import { Wisp } from "../game-objects/enemies/wisp";
 import { DIRECTION } from "../common/common";
 import { PLAYER_START_MAX_HEALTH } from "../common/config";
+import { createRoomWalls } from "../game-objects/common/wall";
 
 export class GameScene extends Stage {
   #controls!: KeyboardComponent;
@@ -50,13 +51,14 @@ export class GameScene extends Stage {
     });
     app.world.addChild(this.#wisp, 2);
 
-    this.#registerColliders();
+    this.#registerColliders(app);
   }
 
-  #registerColliders(): void {
-    // register collisions between enemies and current "room"
-    this.#spider.setCollideWorldBounds(true);
-    this.#wisp.setCollideWorldBounds(true);
+  #registerColliders(app: Application): void {
+    // register collisions between enemies and current "room": walls just outside the viewport
+    for (const wall of createRoomWalls(app.viewport.width, app.viewport.height)) {
+      app.world.addChild(wall);
+    }
 
     // register collisions between player and enemies: enemies only touch the player,
     // so anything the player overlaps is an enemy

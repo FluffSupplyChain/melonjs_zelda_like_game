@@ -1,4 +1,4 @@
-import { collision, Rect, type Renderable, type Renderer, Sprite } from "melonjs";
+import { type BodyDefinition, collision, Container, Rect, type Renderable, Sprite } from "melonjs";
 import type { Direction, Position } from "../../common/types";
 import { isPhysicsBody } from "../../common/utils";
 import { getTextureAtlas } from "../../common/textures";
@@ -41,16 +41,10 @@ export abstract class CharacterGameObject extends Sprite {
   protected _stateMachine: StateMachine;
   protected _isPlayer: boolean;
   protected _isDefeated: boolean;
-  // an inactive character is no longer updated (no state machine, no animation)
-  #isActive = true;
-  // a hidden character is not drawn
-  #isVisible = true;
   // the body's own collision mask, restored when the body is enabled again
   readonly #collisionMask: number;
-  // keep the character inside the viewport (no built-in equivalent in melonJS)
-  #collideWorldBounds = false;
-  // share of the velocity kept, reversed, when hitting the world bounds (0 stops, 1 fully rebounds)
-  #bounce = 0;
+  // description of the physics body, built from it when the character is added to the world
+  readonly #bodyDefinition: BodyDefinition;
   // velocity requested before the physics body exists, applied once the character is in the world
   #pendingVelocity: Position | undefined;
   // called every frame this character overlaps another character
@@ -81,12 +75,13 @@ export abstract class CharacterGameObject extends Sprite {
     // the player and the enemies detect each other (see onCollision), enemies ignore each other
     const collisionType = isPlayer ? collision.types.PLAYER_OBJECT : collision.types.ENEMY_OBJECT;
     this.#collisionMask = collision.types.ALL_OBJECT & ~collisionType;
-    this.bodyDef = {
+    this.#bodyDefinition = {
       type: "dynamic",
       shapes: this.#bodyShapes,
       collisionType,
       collisionMask: this.#collisionMask,
     };
+    this.bodyDef = this.#bodyDefinition;
 
     // add components
     this._controlsComponent = new ControlsComponent(this, inputComponent);
@@ -175,33 +170,17 @@ export abstract class CharacterGameObject extends Sprite {
     }
   }
 
+  // takes the character out of play: a defeated enemy leaves the world (kept alive, so a room
+  // can add it back), which stops its updates, its drawing and its physics body. The player
+  // stays in the world, holding the last frame of its death animation
   public disableObject(): void {
     // disable body on game object so we stop triggering the collision
     this.disableBody();
 
-    // make not active and not visible until player re-enters room
-    this.#isActive = false;
-    if (!this._isPlayer) {
-      this.#isVisible = false;
+    if (!this._isPlayer && this.ancestor instanceof Container) {
+      // deferred by the world until the end of the frame
+      this.ancestor.removeChild(this, true);
     }
-  }
-
-  public enableObject(): void {
-    if (this._isDefeated) {
-      return;
-    }
-
-    this.enableBody();
-    this.#isActive = true;
-    this.#isVisible = true;
-  }
-
-  // skips drawing a hidden character (the renderable stays in the world)
-  override draw(renderer: Renderer): void {
-    if (!this.#isVisible) {
-      return;
-    }
-    super.draw(renderer);
   }
 
   // sets what happens while this character overlaps another one
@@ -240,9 +219,14 @@ export abstract class CharacterGameObject extends Sprite {
     return this;
   }
 
-  // how much of the velocity is kept, reversed, when hitting the world bounds
+  // how much of the velocity is kept, reversed, when hitting a wall (0 stops, 1 fully rebounds)
   public setBounce(value: number): this {
-    this.#bounce = value;
+    if (isPhysicsBody(this.body)) {
+      this.body.setBounce?.(value);
+    } else {
+      // the body is only built once the character is added to the world
+      this.#bodyDefinition.restitution = value;
+    }
     return this;
   }
 
@@ -255,53 +239,11 @@ export abstract class CharacterGameObject extends Sprite {
     }
   }
 
-  public setCollideWorldBounds(value: boolean): this {
-    this.#collideWorldBounds = value;
-    return this;
-  }
-
   // called by the world every frame while the character is in it, right after the physics step
   override update(dt: number): boolean {
-    if (!this.#isActive) {
-      return false;
-    }
-
     this._stateMachine.update();
-
-    if (this.#collideWorldBounds) {
-      this.#keepInsideWorldBounds();
-    }
 
     // advances the animation; returns true when the sprite needs redrawing
     return super.update(dt);
-  }
-
-  // pushes the (unrotated, unscaled) sprite frame back inside the viewport and reverses the
-  // velocity on the blocked axis, scaled by the bounce (0 stops it), like an arcade body
-  // hitting the world bounds
-  #keepInsideWorldBounds(): void {
-    const { width: worldWidth, height: worldHeight } = this.parentApp.viewport;
-    const minX = this.width * this.anchorPoint.x;
-    const maxX = worldWidth - this.width * (1 - this.anchorPoint.x);
-    const minY = this.height * this.anchorPoint.y;
-    const maxY = worldHeight - this.height * (1 - this.anchorPoint.y);
-
-    const x = Math.min(Math.max(this.pos.x, minX), maxX);
-    const y = Math.min(Math.max(this.pos.y, minY), maxY);
-    const isBlockedX = x !== this.pos.x;
-    const isBlockedY = y !== this.pos.y;
-    if (!isBlockedX && !isBlockedY) {
-      return;
-    }
-
-    this.pos.x = x;
-    this.pos.y = y;
-    if (isPhysicsBody(this.body)) {
-      const velocity = this.body.getVelocity();
-      this.body.setVelocity(
-        isBlockedX ? -velocity.x * this.#bounce : velocity.x,
-        isBlockedY ? -velocity.y * this.#bounce : velocity.y,
-      );
-    }
   }
 }

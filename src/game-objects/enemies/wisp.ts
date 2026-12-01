@@ -70,14 +70,19 @@ export class Wisp extends CharacterGameObject {
           repeat: Infinity,
         },
       )
-      .onUpdate(() => this.#applyScale())
-      .start();
+      .onUpdate(() => this.#applyScale());
   }
 
-  // called when the wisp is removed from the world (including when the scene is left)
-  override onDestroyEvent(...args: unknown[]): void {
+  // called when the wisp is added to the world: start pulsing
+  override onActivateEvent(...args: unknown[]): void {
+    super.onActivateEvent(...args);
+    this.#pulseTween.start();
+  }
+
+  // called when the wisp leaves the world (including when the scene is left): stop pulsing
+  override onDeactivateEvent(...args: unknown[]): void {
     this.#pulseTween.stop();
-    super.onDestroyEvent(...args);
+    super.onDeactivateEvent(...args);
   }
 
   // rebuilds the transform from the tweened scale (the wisp is never rotated nor flipped)

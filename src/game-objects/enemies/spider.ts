@@ -94,18 +94,22 @@ export class Spider extends CharacterGameObject {
       }),
     );
     this._stateMachine.setState(CHARACTER_STATES.IDLE_STATE);
+  }
 
-    // start simple ai movement pattern
+  // called when the spider is added to the world: start simple ai movement pattern
+  override onActivateEvent(...args: unknown[]): void {
+    super.onActivateEvent(...args);
     this.#scheduleDirectionChange();
   }
 
-  // called when the spider is removed from the world (including when the scene is left)
-  override onDestroyEvent(...args: unknown[]): void {
+  // called when the spider leaves the world (defeated, or the scene is left): stop the ai
+  override onDeactivateEvent(...args: unknown[]): void {
     if (this.#timerId !== undefined) {
       timer.clearTimeout(this.#timerId);
       this.#timerId = undefined;
     }
-    super.onDestroyEvent(...args);
+    this.controls.reset();
+    super.onDeactivateEvent(...args);
   }
 
   #handleDirectionChange(direction: Direction): void {
