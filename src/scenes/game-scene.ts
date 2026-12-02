@@ -1,4 +1,4 @@
-import { type Application, Stage, Text } from "melonjs";
+import { type Application, type Renderable, Stage, Text } from "melonjs";
 import { ASSET_KEYS } from "../common/assets";
 import { Player } from "../game-objects/player/player";
 import { KeyboardComponent } from "../components/input/keyboard-component";
@@ -7,12 +7,15 @@ import { Wisp } from "../game-objects/enemies/wisp";
 import { DIRECTION } from "../common/common";
 import { PLAYER_START_MAX_HEALTH } from "../common/config";
 import { createRoomWalls } from "../game-objects/common/wall";
+import { Pot } from "../game-objects/objects/pot";
+import { Chest } from "../game-objects/objects/chest";
 
 export class GameScene extends Stage {
   #controls!: KeyboardComponent;
   #player!: Player;
   #spider!: Spider;
   #wisp!: Wisp;
+  #blockingObjects!: Renderable[];
 
   // runs every time the scene is entered
   override onResetEvent(app: Application): void {
@@ -51,6 +54,24 @@ export class GameScene extends Stage {
     });
     app.world.addChild(this.#wisp, 2);
 
+    // objects that block the player and the enemies (doors, pots, chests, etc.)
+    this.#blockingObjects = [
+      new Pot({
+        position: { x: center.x + 90, y: center.y },
+      }),
+      new Chest({
+        position: { x: center.x - 90, y: center.y },
+        requiresBossKey: false,
+      }),
+      new Chest({
+        position: { x: center.x - 90, y: center.y - 80 },
+        requiresBossKey: true,
+      }),
+    ];
+    for (const blockingObject of this.#blockingObjects) {
+      app.world.addChild(blockingObject, 2);
+    }
+
     this.#registerColliders(app);
   }
 
@@ -66,5 +87,9 @@ export class GameScene extends Stage {
       this.#player.hit(DIRECTION.DOWN, 1);
       enemy.hit(this.#player.direction, 1);
     });
+
+    // register collisions between the player / enemies and blocking game objects: their static
+    // bodies collide with both (see createBlockingBodyDef), and the built-in physics pushes
+    // the characters back out of them, so nothing more is needed here
   }
 }

@@ -1,6 +1,6 @@
 import type { Renderable } from "melonjs";
 import type { CHARACTER_ANIMATIONS } from "./assets";
-import type { DIRECTION } from "./common";
+import type { CHEST_STATE, DIRECTION } from "./common";
 
 export type CharacterAnimation = keyof typeof CHARACTER_ANIMATIONS;
 
@@ -13,3 +13,5 @@ export type Position = {
 export type GameObject = Renderable;
 
 export type Direction = keyof typeof DIRECTION;
+
+export type ChestState = keyof typeof CHEST_STATE;
