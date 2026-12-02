@@ -31,3 +31,4 @@ export const HURT_PUSH_BACK_DELAY = 200;
 
 // in frames per second
 export const ENEMY_DEATH_ANIMATION_FRAME_RATE = 6;
+export const POT_BREAK_ANIMATION_FRAME_RATE = 6;

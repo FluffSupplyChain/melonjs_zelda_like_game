@@ -13,6 +13,11 @@ export type AnimationConfig = {
   [key in CharacterAnimation]?: { key: string; repeat: -1 | 0; ignoreIfPlaying: boolean };
 };
 
+// a frame of a sprite animation: the atlas frame to show and for how long, in milliseconds
+type AnimationFrame = { name: number | string; delay: number };
+
+const REVERSED_ANIMATION_SUFFIX = ":reversed";
+
 export class AnimationComponent extends BaseGameObjectComponent {
   declare protected gameObject: Sprite;
 
@@ -48,7 +53,47 @@ export class AnimationComponent extends BaseGameObjectComponent {
       return;
     }
     const { key, repeat, ignoreIfPlaying } = animationConfig;
+    this.#play(key, repeat, ignoreIfPlaying, 1, callback);
+  }
 
+  /**
+   * Plays the animation set up for the given character animation backwards, and faster.
+   * The callback runs as for {@link playAnimation}.
+   */
+  public playAnimationInReverse(
+    characterAnimationKey: CharacterAnimation,
+    callback?: () => void,
+  ): void {
+    const animationConfig = this.#config[characterAnimationKey];
+    if (animationConfig === undefined) {
+      if (callback) {
+        callback();
+      }
+      return;
+    }
+    const { key, repeat, ignoreIfPlaying } = animationConfig;
+    this.#play(this.#getReversedAnimation(key), repeat, ignoreIfPlaying, 1.75, callback);
+  }
+
+  // melonJS reverses an animation's frames in place (Sprite.reverseAnimation), so the reversed
+  // animation is kept as a copy of its own, added to the sprite the first time it is needed
+  #getReversedAnimation(key: string): string {
+    const reversedKey = `${key}${REVERSED_ANIMATION_SUFFIX}`;
+    const animations = this.gameObject.anim as Record<string, { frames: AnimationFrame[] }>;
+    if (animations[reversedKey] === undefined) {
+      const frames = animations[key].frames.map(({ name, delay }) => ({ name, delay }));
+      this.gameObject.addAnimation(reversedKey, frames.reverse());
+    }
+    return reversedKey;
+  }
+
+  #play(
+    key: string,
+    repeat: -1 | 0,
+    ignoreIfPlaying: boolean,
+    speed: number,
+    callback?: () => void,
+  ): void {
     if (callback) {
       const callbacks = this.#completeCallbacks.get(key) ?? [];
       callbacks.push(callback);
@@ -67,10 +112,10 @@ export class AnimationComponent extends BaseGameObjectComponent {
     }
 
     this.#isDone = false;
-    // also clears a pause
+    // also clears a pause; speed multiplies the frame rate
     this.gameObject.play(
       key,
-      repeat === -1 ? undefined : { loop: false, onComplete: () => this.#onComplete(key) },
+      repeat === -1 ? { speed } : { loop: false, speed, onComplete: () => this.#onComplete(key) },
     );
   }
 
