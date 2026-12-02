@@ -10,6 +10,7 @@
     "prepare": "vp config"
   },
   "dependencies": {
+    "cozyevent": "^2.0.0",
     "melonjs": "^20.16.0"
   },
   "devDependencies": {
