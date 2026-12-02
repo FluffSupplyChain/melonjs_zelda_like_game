@@ -9,6 +9,7 @@ import { PLAYER_START_MAX_HEALTH } from "../common/config";
 import { createRoomWalls } from "../game-objects/common/wall";
 import { Pot } from "../game-objects/objects/pot";
 import { Chest } from "../game-objects/objects/chest";
+import { CUSTOM_EVENTS, EVENT_BUS } from "../common/event-bus";
 
 export class GameScene extends Stage {
   #controls!: KeyboardComponent;
@@ -16,6 +17,8 @@ export class GameScene extends Stage {
   #spider!: Spider;
   #wisp!: Wisp;
   #blockingObjects!: Renderable[];
+  // unsubscribes the scene from the game events it listens to
+  #unsubscribeCustomEvents: (() => void)[] = [];
 
   // runs every time the scene is entered
   override onResetEvent(app: Application): void {
@@ -73,6 +76,7 @@ export class GameScene extends Stage {
     }
 
     this.#registerColliders(app);
+    this.#registerCustomEvents();
   }
 
   #registerColliders(app: Application): void {
@@ -95,5 +99,25 @@ export class GameScene extends Stage {
       // add game object to players collision list
       this.#player.collidedWithGameObject(gameObject);
     });
+  }
+
+  // runs when leaving the scene for another state
+  override onDestroyEvent(): void {
+    for (const unsubscribe of this.#unsubscribeCustomEvents) {
+      unsubscribe();
+    }
+    this.#unsubscribeCustomEvents = [];
+  }
+
+  #registerCustomEvents(): void {
+    this.#unsubscribeCustomEvents.push(
+      EVENT_BUS.on(CUSTOM_EVENTS.OPENED_CHEST, (chest) => this.#handleOpenChest(chest)),
+    );
+  }
+
+  #handleOpenChest(_chest: Chest): void {
+    console.log("chest opened");
+
+    // TODO
   }
 }

@@ -1,4 +1,6 @@
 import type { PhysicsBody } from "melonjs";
+import { DIRECTION } from "./common";
+import type { Direction } from "./types";
 
 /**
  * Utility function to ensure we handle the full possible range of types when checking a variable for a possible
@@ -19,4 +21,8 @@ export function exhaustiveGuard(_value: never): never {
  */
 export function isPhysicsBody(body: PhysicsBody | undefined | null): body is PhysicsBody {
   return body !== undefined && body !== null;
+}
+
+export function isDirection(direction: string): direction is Direction {
+  return Object.hasOwn(DIRECTION, direction);
 }
