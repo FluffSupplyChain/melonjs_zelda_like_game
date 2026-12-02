@@ -2,6 +2,8 @@ import { Sprite } from "melonjs";
 import { ASSET_KEYS } from "../../common/assets";
 import type { Position } from "../../common/types";
 import { createBlockingBodyDef } from "../common/blocking-body";
+import { InteractiveObjectComponent } from "../../components/game-object/interactive-object-component";
+import { INTERACTIVE_OBJECT_TYPE } from "../../common/common";
 
 type PotConfig = {
   position: Position;
@@ -15,5 +17,8 @@ export class Pot extends Sprite {
 
     // immovable physics body covering the whole pot, built when the pot is added to the world
     this.bodyDef = createBlockingBodyDef(this.width, this.height);
+
+    // add components
+    new InteractiveObjectComponent(this, INTERACTIVE_OBJECT_TYPE.PICKUP);
   }
 }

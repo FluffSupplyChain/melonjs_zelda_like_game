@@ -88,8 +88,12 @@ export class GameScene extends Stage {
       enemy.hit(this.#player.direction, 1);
     });
 
-    // register collisions between the player / enemies and blocking game objects: their static
-    // bodies collide with both (see createBlockingBodyDef), and the built-in physics pushes
-    // the characters back out of them, so nothing more is needed here
+    // register collisions between the player / enemies and blocking game objects (doors, pots,
+    // chests, etc.): their static bodies collide with both (see createBlockingBodyDef), and the
+    // built-in physics pushes the characters back out of them
+    this.#player.setCollideCallback((gameObject) => {
+      // add game object to players collision list
+      this.#player.collidedWithGameObject(gameObject);
+    });
   }
 }

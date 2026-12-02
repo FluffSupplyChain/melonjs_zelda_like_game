@@ -1,9 +1,10 @@
 import { Sprite } from "melonjs";
 import { ASSET_KEYS, CHEST_FRAME_KEYS } from "../../common/assets";
-import { CHEST_STATE } from "../../common/common";
+import { CHEST_STATE, INTERACTIVE_OBJECT_TYPE } from "../../common/common";
 import type { ChestState, Position } from "../../common/types";
 import { getTextureAtlas } from "../../common/textures";
 import { createBlockingBodyDef } from "../common/blocking-body";
+import { InteractiveObjectComponent } from "../../components/game-object/interactive-object-component";
 
 type ChestConfig = {
   position: Position;
@@ -35,6 +36,9 @@ export class Chest extends Sprite {
     this.bodyDef = this.#isBossKeyChest
       ? createBlockingBodyDef(32, 24, 0, 8)
       : createBlockingBodyDef(this.width, this.height);
+
+    // add components
+    new InteractiveObjectComponent(this, INTERACTIVE_OBJECT_TYPE.OPEN);
   }
 
   public open(): void {

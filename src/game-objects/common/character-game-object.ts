@@ -49,6 +49,8 @@ export abstract class CharacterGameObject extends Sprite {
   #pendingVelocity: Position | undefined;
   // called every frame this character overlaps another character
   #overlapCallback: ((other: CharacterGameObject) => void) | undefined;
+  // called every frame this character runs into an object that blocks it
+  #collideCallback: ((other: Renderable) => void) | undefined;
   // shapes of the physics body (read when the body is built), the whole frame by default
   readonly #bodyShapes: Rect[];
 
@@ -189,11 +191,22 @@ export abstract class CharacterGameObject extends Sprite {
     return this;
   }
 
+  // sets what happens when this character runs into an object that blocks it (pot, chest, ...)
+  public setCollideCallback(callback: (other: Renderable) => void): this {
+    this.#collideCallback = callback;
+    return this;
+  }
+
   // legacy collision callback, called by the built-in physics while this body overlaps another
   // (twice a frame for two moving bodies). Characters only overlap: returning false skips the
   // push-out, so they pass through each other. Anything else still blocks them
-  override onCollision(_response: unknown, other: Renderable): boolean {
+  override onCollision(response: { overlap: number }, other: Renderable): boolean {
     if (!(other instanceof CharacterGameObject)) {
+      // bodies that only touch along an edge also collide, with nothing to push out:
+      // only report the objects this character actually runs into
+      if (response.overlap > 0) {
+        this.#collideCallback?.(other);
+      }
       return true;
     }
     this.#overlapCallback?.(other);

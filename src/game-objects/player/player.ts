@@ -1,4 +1,4 @@
-import type { Position } from "../../common/types";
+import type { GameObject, Position } from "../../common/types";
 import type { InputComponent } from "../../components/input/input-component";
 import { IdleState } from "../../components/state-machine/states/character/idle-state";
 import { CHARACTER_STATES } from "../../components/state-machine/states/character/character-states";
@@ -14,6 +14,7 @@ import { CharacterGameObject } from "../common/character-game-object";
 import { HurtState } from "../../components/state-machine/states/character/hurt-state";
 import { flash } from "../../common/juice-utils";
 import { DeathState } from "../../components/state-machine/states/character/death-state";
+import { CollidingObjectsComponent } from "../../components/game-object/colliding-objects-component";
 
 export type PlayerConfig = {
   position: Position;
@@ -23,6 +24,8 @@ export type PlayerConfig = {
 };
 
 export class Player extends CharacterGameObject {
+  #collidingObjectsComponent: CollidingObjectsComponent;
+
   constructor(config: PlayerConfig) {
     // create animation config for component
     // (left and right share the side animations; the sprite is mirrored for left)
@@ -70,7 +73,22 @@ export class Player extends CharacterGameObject {
     this._stateMachine.addState(new DeathState(this));
     this._stateMachine.setState(CHARACTER_STATES.IDLE_STATE);
 
+    // add components
+    this.#collidingObjectsComponent = new CollidingObjectsComponent(this);
+
     // update physics body: a 12x16 box at the bottom middle of the 64x64 frame
     this.setBodySize(12, 16, this.width / 2 - 5, this.height / 2);
+  }
+
+  public collidedWithGameObject(gameObject: GameObject): void {
+    this.#collidingObjectsComponent.add(gameObject);
+  }
+
+  // the world runs the physics step (which fills the colliding objects) before this update,
+  // so the states see this frame's collisions; the list is then cleared for the next step
+  override update(dt: number): boolean {
+    const isDirty = super.update(dt);
+    this.#collidingObjectsComponent.reset();
+    return isDirty;
   }
 }
